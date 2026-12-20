@@ -14,6 +14,24 @@ Salut 👋 SK Optimizer c'est un petit outil que j'ai codé pour booster et nett
 Windows, avec une interface console animée (et des thèmes, parce que pourquoi pas).
 Tout tient dans **un seul fichier `.bat`** : pas d'install chelou, tu le lances et c'est parti.
 
+## Aperçu
+
+<div align="center">
+
+<img src="apercu-sakura.png" width="100%" alt="SK Optimizer — thème Sakura">
+
+<sub>🌸 thème <b>SAKURA</b></sub>
+
+<br><br>
+
+<img src="apercu-glace.png" width="100%" alt="SK Optimizer — thème Glace">
+
+<sub>❄️ thème <b>GLACE</b></sub>
+
+</div>
+
+> Et y'a **10 thèmes** en tout, chacun avec son fond animé. Change avec la touche **[T]**.
+
 ## Ce que ça fait
 
 - **Analyse PC** — cherche les virus, trojans, RAT, trucs louches au démarrage, services
