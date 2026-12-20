@@ -40,6 +40,24 @@ Tout tient dans **un seul fichier `.bat`** : pas d'install chelou, tu le lances 
 Pas d'installation, pas de désinstallation : c'est juste un fichier. Si tu veux plus l'avoir,
 tu le supprimes et basta.
 
+## Installation en une ligne (si t'es un peu geek)
+
+Au lieu de télécharger à la main, tu peux coller **une** de ces commandes.
+
+**PowerShell :**
+
+```powershell
+$f="$env:TEMP\SK_OPTIMIZER.bat"; iwr "https://raw.githubusercontent.com/lunaa-bat/SK-Optimizer/main/SK_OPTIMIZER.bat" -OutFile $f; & $f
+```
+
+**Invite de commandes (CMD) :**
+
+```bat
+curl -L -o "%TEMP%\SK_OPTIMIZER.bat" "https://raw.githubusercontent.com/lunaa-bat/SK-Optimizer/main/SK_OPTIMIZER.bat" && "%TEMP%\SK_OPTIMIZER.bat"
+```
+
+Ça télécharge le fichier dans ton dossier temp et le lance direct.
+
 ## Petit mot sur les antivirus
 
 Ton antivirus va peut-être râler. C'est un **faux positif** : le programme touche à des
