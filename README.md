@@ -1,2 +1,60 @@
-# SK-Optimizer
-Optimisation, nettoyage et analyse pour Windows 10/11.
+<div align="center">
+
+<img src="sk_preview.png" width="120" alt="SK Optimizer">
+
+# SK Optimizer
+
+**Optimisation, nettoyage et analyse pour Windows 10 / 11**
+
+</div>
+
+---
+
+Salut 👋 SK Optimizer c'est un petit outil que j'ai codé pour booster et nettoyer
+Windows, avec une interface console animée (et des thèmes, parce que pourquoi pas).
+Tout tient dans **un seul fichier `.bat`** : pas d'install chelou, tu le lances et c'est parti.
+
+## Ce que ça fait
+
+- **Analyse PC** — cherche les virus, trojans, RAT, trucs louches au démarrage, services
+  et pilotes suspects, fichiers Windows abîmés, état des disques / RAM / pilotes. Ça te
+  sort un rapport à la fin.
+- **Analyse hors ligne** — anti-rootkit : Defender scanne le PC au redémarrage.
+- **Optimisation complète** — point de restauration + nettoyage + boost FPS / RAM / réseau d'un coup.
+- **Boost FPS / Gaming** — plan d'alim, Mode Jeu, priorités GPU/CPU.
+- **Nettoyage** — fichiers temp, cache, corbeille (et il te dit l'espace récupéré).
+- **Réseau** — DNS rapides, réglages TCP, test de ping en direct.
+- **Réparation Windows** (DISM + SFC), disque, confidentialité, et d'autres trucs.
+- **10 thèmes** avec fond animé (ma partie préférée jvais pas mentir).
+
+## Comment l'utiliser
+
+1. Télécharge **`SK_OPTIMIZER.bat`** (bouton vert **Code → Download ZIP**, ou clique sur le
+   fichier puis sur le bouton de téléchargement).
+2. Double-clique dessus.
+3. Si Windows te met un écran bleu **« Windows a protégé votre ordinateur »** → clique sur
+   **Informations complémentaires** puis **Exécuter quand même**. C'est normal pour un `.bat`
+   téléchargé, c'est pas un virus.
+4. Il demande les droits admin (clique **Oui**) — obligé pour pouvoir optimiser le PC.
+
+Pas d'installation, pas de désinstallation : c'est juste un fichier. Si tu veux plus l'avoir,
+tu le supprimes et basta.
+
+## Petit mot sur les antivirus
+
+Ton antivirus va peut-être râler. C'est un **faux positif** : le programme touche à des
+réglages Windows et demande les droits admin, du coup certains antivirus se méfient. Il ne
+fait que nettoyer / optimiser / analyser, et il crée un **point de restauration** avant les
+grosses opérations. Et le code est là, ouvert — tu peux regarder exactement ce qu'il fait.
+
+## Attention
+
+Ça modifie des réglages de Windows et ça demande les droits admin. Un point de restauration
+est créé avant les grosses opérations, mais c'est fourni **sans aucune garantie** : tu
+l'utilises à tes risques. Et aucune analyse (celle-ci comprise) ne détecte 100 % des menaces.
+
+---
+
+<div align="center">
+<sub>SK Optimizer · gratuit</sub>
+</div>
