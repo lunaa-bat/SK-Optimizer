@@ -28,6 +28,12 @@ Tout tient dans **un seul fichier `.bat`** : pas d'install chelou, tu le lances 
 
 <sub>❄️ thème <b>GLACE</b></sub>
 
+<br><br>
+
+<img src="apercu-themes.png" width="100%" alt="SK Optimizer — choix du thème">
+
+<sub>🎨 le menu des <b>10 thèmes</b></sub>
+
 </div>
 
 > Et y'a **10 thèmes** en tout, chacun avec son fond animé. Change avec la touche **[T]**.
