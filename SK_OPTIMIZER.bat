@@ -41,6 +41,11 @@ try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } c
 try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
 try { [Console]::TreatControlCAsInput = $true } catch {}
 
+# version du programme + ou aller verifier les maj (voir Show-Update plus bas)
+$SKVersion = '1.0.0'
+$SKRepo    = 'lunaa-bat/SK-Optimizer'
+$SKUpdate  = $null
+
 # bon la cest du C# direct dans powershell pour parler a windows
 # (cpu, ram, taille fenetre, police console...). trouvé a moitié sur
 # stackoverflow jvais pas mentir, mais au moins cest rapide
@@ -461,6 +466,9 @@ function Right-Text([string]$id) {
         return $dot + '● ' + $C.W + 'EN DIRECT' + $R
     }
     if ($id -eq 'foot') {
+        if ($SKUpdate) {
+            return $C.Wa + $C.Bold + ([char]0x2191) + ' v' + $SKUpdate + ' dispo · [M]' + $R + $C.D + '  ·  ' + $R + $T.A1 + $C.Bold + 'by SK' + $R
+        }
         return $C.D + 'Thème : ' + (Grad $T.Name 0 4) + $C.D + '  ·  ↑↓←→ + Entrée  ·  ' + $R + $T.A1 + $C.Bold + 'by SK' + $R
     }
     ''
@@ -592,6 +600,7 @@ function Wait-Menu {
                 'Escape'     { return '0' }
                 default {
                     $ch = [string]$k.KeyChar
+                    if ($ch -eq 'm' -or $ch -eq 'M') { return 'M' }
                     for ($m = 0; $m -lt $Menu.Count; $m++) {
                         if ($ch -and $Menu[$m].K -eq $ch) { $S.Sel = $m; return $Menu[$m].K }
                     }
@@ -2390,10 +2399,63 @@ function Scene-Rainbow([int]$m) {
 }
 function Anim-Rainbow($sc, [int]$f) { Twinkle $sc 2 }
 
+# ===== verification des mises a jour =====
+# on lit juste un petit fichier version.txt sur le depot et on compare.
+# si ya plus recent on propose le lien, on remplace RIEN tout seul (expres,
+# un prog qui se remplace tout seul ca fait flipper les antivirus)
+function Get-LatestVersion {
+    try {
+        try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+        $u = 'https://raw.githubusercontent.com/' + $SKRepo + '/main/version.txt?t=' + [DateTime]::UtcNow.Ticks
+        $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 4 -Uri $u
+        $v = ([string]$r.Content) -replace '[^0-9\.]', ''
+        if ($v) { return $v.Trim('.') }
+    } catch {}
+    return $null
+}
+function Is-Newer([string]$remote, [string]$local) {
+    try { return ([version]$remote) -gt ([version]$local) } catch { return $false }
+}
+function Show-Update {
+    Task-Header 'MISE À JOUR' -NoBar
+    TL ($S.TPad + '  ' + $C.W + 'Version installée : ' + $C.Bold + 'v' + $SKVersion + $R)
+    TL ($S.TPad + '  ' + $C.D + 'Vérification sur GitHub...' + $R)
+    $latest = Get-LatestVersion
+    TL ''
+    if (-not $latest) {
+        TL ($S.TPad + '  ' + $C.Wa + $C.Bold + 'Impossible de vérifier (pas de connexion ?).' + $R)
+        TL ($S.TPad + '  ' + $C.D + 'Réessaie plus tard.' + $R)
+        TL ''
+        Wait-Return
+        return
+    }
+    if (Is-Newer $latest $SKVersion) {
+        $script:SKUpdate = $latest
+        TL ($S.TPad + '  ' + $C.Ok + $C.Bold + ([char]0x2191) + ' Nouvelle version disponible : v' + $latest + $R)
+        TL ''
+        TL ($S.TPad + '  ' + $C.W + 'Télécharge-la ici :' + $R)
+        TL ($S.TPad + '  ' + $T.A1 + 'https://github.com/' + $SKRepo + '/releases/latest' + $R)
+        TL ''
+        TL ($S.TPad + '  ' + $C.W + $C.Bold + 'Ouvrir la page maintenant ?   [O] oui    [N] non' + $R)
+        while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+        $k = [Console]::ReadKey($true)
+        if ([string]$k.KeyChar -eq 'o' -or [string]$k.KeyChar -eq 'O') {
+            try { Start-Process ('https://github.com/' + $SKRepo + '/releases/latest') } catch {}
+        }
+        return
+    }
+    $script:SKUpdate = $null
+    TL ($S.TPad + '  ' + $C.Ok + $C.Bold + ([char]0x221A) + ' Tu as déjà la dernière version (v' + $SKVersion + ').' + $R)
+    TL ''
+    Wait-Return
+}
+
 # ===== boucle principale =====
 # le coeur du truc : on affiche le menu, on attend un choix, on lance
 # le bon truc, et on recommence. voila cest tout en vrai lol
 $Info = Show-Intro
+# petit check discret des maj au lancement (echoue en silence si pas de net)
+try { $lv = Get-LatestVersion; if ($lv -and (Is-Newer $lv $SKVersion)) { $SKUpdate = $lv } } catch {}
 while ($true) {
     Draw-Main
     $act = Wait-Menu
@@ -2416,6 +2478,7 @@ while ($true) {
         'J' { Show-Game }
         'T' { Show-Themes }
         'R' { Do-Task 'ANNULER LES OPTIMISATIONS' $StUndo -Reboot }
+        'M' { Show-Update }
         '0' { Quit }
     }
 }
