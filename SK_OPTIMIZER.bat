@@ -42,7 +42,7 @@ try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
 try { [Console]::TreatControlCAsInput = $true } catch {}
 
 # version du programme + ou aller verifier les maj (voir Show-Update plus bas)
-$SKVersion = '1.0.0'
+$SKVersion = '1.1.0'
 $SKRepo    = 'lunaa-bat/SK-Optimizer'
 $SKUpdate  = $null
 
