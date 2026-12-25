@@ -471,6 +471,9 @@ function Right-Text([string]$id) {
         }
         return $C.D + 'Thème : ' + (Grad $T.Name 0 4) + $C.D + '  ·  ↑↓←→ + Entrée  ·  ' + $R + $T.A1 + $C.Bold + 'by SK' + $R
     }
+    if ($id -eq 'tools') {
+        return $C.D + '[' + $T.A1 + $C.Bold + '+' + $R + $C.D + '] Plus d''outils' + $R
+    }
     ''
 }
 function Menu-Cell([int]$idx, [bool]$sel) {
@@ -550,7 +553,7 @@ function Draw-Main {
     AddB $items 'mid' 'MENU' ''
     $S.RMenu = $S.NI
     for ($mr = 0; $mr -lt 9; $mr++) { AddR $items ('  ' + (Menu-Cell $mr ($S.Sel -eq $mr)) + '  ' + (Menu-Cell ($mr + 9) ($S.Sel -eq ($mr + 9)))) }
-    AddB $items 'mid' '' ''
+    AddB $items 'mid' '' 'tools'
     $S.RDesc = $S.NI; AddR $items (Line-Desc)
     AddB $items 'bot' '' 'foot'
     $S.N = $S.NI
@@ -601,6 +604,7 @@ function Wait-Menu {
                 default {
                     $ch = [string]$k.KeyChar
                     if ($ch -eq 'm' -or $ch -eq 'M') { return 'M' }
+                    if ($ch -eq '+') { return '+' }
                     for ($m = 0; $m -lt $Menu.Count; $m++) {
                         if ($ch -and $Menu[$m].K -eq $ch) { $S.Sel = $m; return $Menu[$m].K }
                     }
@@ -2450,6 +2454,462 @@ function Show-Update {
     Wait-Return
 }
 
+# ===== plus d'outils (les fonctions bonus) =====
+# le but ici : offrir gratos ce que les gros logiciels font payer.
+# tout passe par une 2e page de menu (touche +) pour pas surcharger l'ecran.
+
+# petits helpers reutilises par les outils du dessous
+function Ask-YN([string]$q) {
+    TL ($S.TPad + '  ' + $C.W + $C.Bold + $q + '    ' + $T.A1 + '[O]' + $C.W + ' oui   ' + $C.D + '[N] non' + $R)
+    while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+    while ($true) {
+        $k = [Console]::ReadKey($true); $c = ([string]$k.KeyChar).ToLower()
+        if ($c -eq 'o') { return $true }
+        if ($c -eq 'n' -or [string]$k.Key -eq 'Escape') { return $false }
+    }
+}
+function Read-Line([string]$q) {
+    TL ($S.TPad + '  ' + $C.W + $q + $R)
+    $row = $S.TL; $buf = ''
+    while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+    while ($true) {
+        Put-At $row ($S.TPad + '  ' + $T.A1 + '> ' + $R + $C.W + $buf + $C.D + '_' + $R)
+        $k = [Console]::ReadKey($true); $key = [string]$k.Key
+        if ($key -eq 'Enter') { return $buf }
+        if ($key -eq 'Escape') { return $null }
+        if ($key -eq 'Backspace') { if ($buf.Length -gt 0) { $buf = $buf.Substring(0, $buf.Length - 1) }; continue }
+        $ch = $k.KeyChar
+        if ($ch -and [int][char]$ch -ge 32) { $buf = $buf + $ch }
+    }
+}
+# lance un truc long dans son coin pendant qu'un spinner tourne, puis rend le resultat
+function Run-Spin([string]$label, [scriptblock]$sb, $arg) {
+    $ps = [powershell]::Create()
+    [void]$ps.AddScript($sb.ToString())
+    if ($PSBoundParameters.ContainsKey('arg')) { [void]$ps.AddArgument($arg) }
+    $h = $ps.BeginInvoke()
+    $row = $S.TL; $f = 0
+    try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER  -  ' + $label } catch {}
+    while (-not $h.IsCompleted) {
+        Put-At $row ($S.TPad + '  ' + $T.Fg[($f * 6) % 64] + $Spin[$f % 4] + $R + '  ' + (Grad $label (6400 - (($f * 3) % 6400)) 2) + $R)
+        Start-Sleep -Milliseconds 70; $f++
+    }
+    $out = $null
+    try { $out = $ps.EndInvoke($h) } catch {}
+    try { $ps.Dispose() } catch {}
+    Put-At $row $S.TPad
+    try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
+    $out
+}
+# supprime vers la corbeille (recuperable), pas en dur
+function To-Recycle([string]$path) {
+    try { Add-Type -AssemblyName Microsoft.VisualBasic -ErrorAction SilentlyContinue } catch {}
+    try {
+        if (Test-Path -LiteralPath $path -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($path, 'OnlyErrorDialogs', 'SendToRecycleBin'); return $true }
+        if (Test-Path -LiteralPath $path) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($path, 'OnlyErrorDialogs', 'SendToRecycleBin'); return $true }
+    } catch {}
+    return $false
+}
+
+# ------------------------------------------------------------------
+#  1. Tout mettre a jour (winget) - le "Software Updater" gratuit
+# ------------------------------------------------------------------
+function Tool-Update-Apps {
+    Task-Header 'TOUT METTRE À JOUR' -NoBar
+    $wg = Get-Command winget -ErrorAction SilentlyContinue
+    if (-not $wg) {
+        TL ($S.TPad + '  ' + $C.Wa + $C.Bold + 'winget n''est pas dispo sur ce PC.' + $R)
+        TL ($S.TPad + '  ' + $C.D + 'Il vient avec « App Installer » du Microsoft Store (Windows 10/11 à jour).' + $R)
+        TL ''
+        if (Ask-YN 'Ouvrir le Store pour l''installer ?') { try { Start-Process 'ms-windows-store://pdp/?productid=9NBLGGH4NNS1' } catch {} }
+        TL ''
+        Wait-Return; return
+    }
+    TL ($S.TPad + '  ' + $C.W + 'Met à jour TOUS tes logiciels d''un coup (payant « Software Updater » ailleurs).' + $R)
+    TL ''
+    TL ($S.TPad + '  ' + $C.D + 'Logiciels avec une mise à jour dispo :' + $R)
+    TL ''
+    try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER  -  recherche des maj' } catch {}
+    & winget upgrade --include-unknown --accept-source-agreements --disable-interactivity | Out-Host
+    try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
+    TL ''
+    if (Ask-YN 'Lancer la mise à jour de tout maintenant ?') {
+        TL ''
+        TL ($S.TPad + '  ' + $C.D + 'Ça peut prendre un moment, laisse tourner...' + $R)
+        TL ''
+        try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER  -  mise à jour en cours' } catch {}
+        & winget upgrade --all --include-unknown --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Host
+        try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
+        TL ''
+        TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Terminé. Tes logiciels sont à jour.' + $R)
+    }
+    TL ''
+    Wait-Return
+}
+
+# ------------------------------------------------------------------
+#  2. Supprimer les bloatwares
+# ------------------------------------------------------------------
+function Tool-Debloat {
+    Task-Header 'SUPPRIMER LES BLOATWARES' -NoBar
+    TL ($S.TPad + '  ' + $C.W + 'Vire les applis préinstallées inutiles (pubs, jeux de démo, trucs Bing...).' + $R)
+    TL ($S.TPad + '  ' + $C.D + 'Réinstallables depuis le Microsoft Store si jamais tu en veux une.' + $R)
+    TL ''
+    $patterns = @(
+        '*BingNews*', '*BingWeather*', '*BingFinance*', '*BingSports*', '*BingTranslator*',
+        '*Microsoft.News*', '*Microsoft.Getstarted*', '*Microsoft.GetHelp*', '*MicrosoftOfficeHub*',
+        '*MicrosoftSolitaireCollection*', '*Microsoft.People*', '*Microsoft.WindowsMaps*',
+        '*WindowsFeedbackHub*', '*MixedReality.Portal*', '*Microsoft.3DBuilder*', '*Microsoft3DViewer*',
+        '*Microsoft.Print3D*', '*Microsoft.SkypeApp*', '*Microsoft.Wallet*', '*Microsoft.OneConnect*',
+        '*king.com*', '*CandyCrush*', '*Clipchamp*', '*MicrosoftTeams*'
+    )
+    $found = @(Run-Spin 'Recherche des applis inutiles' {
+        param($pats)
+        $ErrorActionPreference = 'SilentlyContinue'
+        $seen = @{}; $res = New-Object System.Collections.Generic.List[object]
+        foreach ($pat in $pats) {
+            foreach ($p in @(Get-AppxPackage -AllUsers -Name $pat)) {
+                if (-not $seen.ContainsKey([string]$p.PackageFullName)) { $seen[[string]$p.PackageFullName] = $true; $res.Add([pscustomobject]@{ Name = [string]$p.Name; Full = [string]$p.PackageFullName }) }
+            }
+        }
+        $res | Sort-Object Name
+    } $patterns)
+    if ($found.Count -eq 0) {
+        TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Rien à supprimer, ton PC est déjà propre !' + $R)
+        TL ''; Wait-Return; return
+    }
+    TL ($S.TPad + '  ' + $T.A1 + $C.Bold + $found.Count + $R + $C.W + ' appli(s) inutile(s) trouvée(s) :' + $R)
+    TL ''
+    foreach ($p in ($found | Select-Object -First 20)) { TL ($S.TPad + '  ' + $C.D + '•  ' + $C.W + (Cut ([string]$p.Name) ($S.TBW - 8)) + $R) }
+    TL ''
+    if (-not (Ask-YN 'Supprimer toutes ces applis ?')) { return }
+    TL ''
+    $row = $S.TL; $ok = 0
+    for ($i = 0; $i -lt $found.Count; $i++) {
+        $p = $found[$i]
+        Put-At $row ($S.TPad + '  ' + $T.Fg[($i * 4) % 64] + $Spin[$i % 4] + $R + '  ' + $C.D + 'Suppression : ' + $C.W + (Cut ([string]$p.Name) 40) + $R)
+        try { Remove-AppxPackage -Package $p.Full -AllUsers -ErrorAction SilentlyContinue; $ok++ } catch {}
+        try { Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $p.Name } | ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue } } catch {}
+    }
+    Put-At $row $S.TPad
+    TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ ' + $ok + ' appli(s) supprimée(s).' + $R)
+    TL ''
+    Wait-Return
+}
+
+# ------------------------------------------------------------------
+#  3. Desinstaller un programme (+ nettoyage des restes)
+# ------------------------------------------------------------------
+function Tool-Uninstall {
+    Task-Header 'DÉSINSTALLER UN PROGRAMME' -NoBar
+    TL ($S.TPad + '  ' + $C.W + 'Désinstalle un logiciel ET nettoie les dossiers qu''il laisse derrière.' + $R)
+    TL ''
+    $apps = @(Run-Spin 'Lecture des programmes installés' {
+        param($a)
+        $ErrorActionPreference = 'SilentlyContinue'
+        $keys = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        )
+        $list = foreach ($k in $keys) {
+            Get-ItemProperty -Path $k | Where-Object {
+                $_.DisplayName -and $_.UninstallString -and -not $_.SystemComponent -and -not $_.ReleaseType -and -not $_.ParentKeyName -and $_.DisplayName -notmatch '^(KB\d|Security Update|Update for|Hotfix|Microsoft Visual C\+\+)'
+            } | Select-Object DisplayName, DisplayVersion, Publisher, UninstallString, QuietUninstallString, InstallLocation
+        }
+        $list | Sort-Object DisplayName -Unique
+    })
+    if ($apps.Count -eq 0) { TL ($S.TPad + '  ' + $C.Wa + 'Aucun programme trouvé.' + $R); TL ''; Wait-Return; return }
+    $q = Read-Line ('Tape un bout du nom du programme (' + $apps.Count + ' installés)   ·   Échap = retour')
+    if ($null -eq $q) { return }
+    $q = $q.Trim()
+    if (-not $q) { return }
+    $match = @($apps | Where-Object { $_.DisplayName -like ('*' + $q + '*') })
+    TL ''
+    if ($match.Count -eq 0) { TL ($S.TPad + '  ' + $C.Wa + 'Aucun programme ne correspond à « ' + $q + ' ».' + $R); TL ''; Wait-Return; return }
+    if ($match.Count -gt 9) { TL ($S.TPad + '  ' + $C.Wa + $match.Count + ' résultats. Affine ta recherche (tape plus de lettres).' + $R); TL ''; Wait-Return; return }
+    for ($i = 0; $i -lt $match.Count; $i++) {
+        $a = $match[$i]; $ver = ''
+        if ($a.DisplayVersion) { $ver = $C.D + '  v' + $a.DisplayVersion }
+        TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + ($i + 1) + $R + $C.D + ']  ' + $C.W + (Cut ([string]$a.DisplayName) ($S.TBW - 24)) + $ver + $R)
+    }
+    TL ''
+    TL ($S.TPad + '  ' + $C.W + 'Tape le numéro à désinstaller' + $C.D + '   (Échap = retour)' + $R)
+    while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+    $idx = -1
+    while ($idx -lt 0) {
+        $k = [Console]::ReadKey($true)
+        if ([string]$k.Key -eq 'Escape') { return }
+        $n = 0; if ([int]::TryParse([string]$k.KeyChar, [ref]$n) -and $n -ge 1 -and $n -le $match.Count) { $idx = $n - 1 }
+    }
+    $app = $match[$idx]
+    TL ''
+    if (-not (Ask-YN ('Désinstaller « ' + $app.DisplayName + ' » ?'))) { return }
+    TL ''
+    TL ($S.TPad + '  ' + $C.D + 'Lancement du désinstalleur... (suis ses éventuelles fenêtres)' + $R)
+    $us = $app.QuietUninstallString; if (-not $us) { $us = $app.UninstallString }
+    try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER  -  désinstallation' } catch {}
+    try { Start-Process -FilePath 'cmd.exe' -ArgumentList ('/c ' + $us) -Wait } catch {}
+    try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
+    TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Désinstallation terminée.' + $R)
+    TL ''
+    # chasse aux dossiers restants (prudent, et vers la corbeille)
+    $leftovers = New-Object System.Collections.Generic.List[string]
+    if ($app.InstallLocation -and (Test-Path -LiteralPath $app.InstallLocation)) { $leftovers.Add(([string]$app.InstallLocation).TrimEnd('\')) }
+    $core = (([string]$app.DisplayName) -replace '[^A-Za-z0-9 ]', ' ' -replace '\s+', ' ').Trim()
+    $words = @(); if ($core.Length -ge 4) { $words += $core }
+    $first = ($core -split ' ')[0]
+    if ($first.Length -ge 5 -and $first -notmatch '^(Microsoft|Windows|Common|Program|Google|Intel|Nvidia|Realtek)$') { $words += $first }
+    $skip = @('Common Files', 'WindowsApps', 'Microsoft', 'Windows', 'Windows Defender', 'WindowsPowerShell', 'Microsoft Office', 'Internet Explorer', 'Microsoft.NET', 'dotnet')
+    if ($words.Count -gt 0) {
+        $bases = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA, $env:APPDATA, $env:ProgramData)
+        foreach ($b in $bases) {
+            if (-not $b) { continue }
+            foreach ($d in @(Get-ChildItem -LiteralPath $b -Directory -ErrorAction SilentlyContinue)) {
+                if ($skip -contains $d.Name) { continue }
+                foreach ($w in $words) { if ($d.Name -like ('*' + $w + '*')) { if ($leftovers -notcontains $d.FullName) { $leftovers.Add($d.FullName) }; break } }
+            }
+        }
+    }
+    $leftovers = @($leftovers | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique | Select-Object -First 8)
+    if ($leftovers.Count -eq 0) { TL ($S.TPad + '  ' + $C.D + 'Aucun dossier résiduel trouvé.' + $R); TL ''; Wait-Return; return }
+    TL ($S.TPad + '  ' + $C.Wa + $C.Bold + 'Dossiers laissés derrière :' + $R)
+    foreach ($l in $leftovers) { TL ($S.TPad + '  ' + $C.D + '•  ' + $C.W + (Cut-Mid ([string]$l) ($S.TBW - 8)) + $R) }
+    TL ''
+    if (Ask-YN 'Les envoyer à la corbeille ? (récupérables en cas d''erreur)') {
+        $n = 0; foreach ($l in $leftovers) { if (To-Recycle $l) { $n++ } }
+        TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ ' + $n + ' dossier(s) nettoyé(s).' + $R)
+    }
+    TL ''
+    Wait-Return
+}
+
+# ------------------------------------------------------------------
+#  4. Nettoyage automatique planifie
+# ------------------------------------------------------------------
+function Tool-AutoClean {
+    $taskName = 'SK Optimizer - Nettoyage auto'
+    Task-Header 'NETTOYAGE AUTOMATIQUE' -NoBar
+    TL ($S.TPad + '  ' + $C.W + 'Programme un nettoyage régulier (temporaires, corbeille, cache DNS).' + $R)
+    TL ($S.TPad + '  ' + $C.D + 'Comme le nettoyage auto des versions « Pro » payantes.' + $R)
+    TL ''
+    $existing = $null
+    try { $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue } catch {}
+    if ($existing) {
+        $freq = 'programmé'
+        try { $t = @($existing.Triggers)[0]; if ($t.PSObject.Properties['DaysInterval']) { $freq = 'tous les jours' } elseif ($t.PSObject.Properties['DaysOfWeek'] -or $t.PSObject.Properties['WeeksInterval']) { $freq = 'toutes les semaines' } } catch {}
+        TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '● Nettoyage auto ACTIVÉ' + $R + $C.D + ' (' + $freq + ', vers midi)' + $R)
+    } else {
+        TL ($S.TPad + '  ' + $C.D + '○ Nettoyage auto désactivé.' + $R)
+    }
+    TL ''
+    $k1 = { param($k, $n) TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + $k + $R + $C.D + ']  ' + $C.W + $n + $R) }
+    & $k1 '1' 'Activer : tous les jours'
+    & $k1 '2' 'Activer : toutes les semaines'
+    & $k1 '3' 'Désactiver (supprimer la tâche)'
+    & $k1 '0' 'Retour'
+    TL ''
+    while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+    $ch = ''
+    while ($ch -notin @('1', '2', '3', '0')) { $k = [Console]::ReadKey($true); $ch = [string]$k.KeyChar; if ([string]$k.Key -eq 'Escape') { $ch = '0' } }
+    if ($ch -eq '0') { return }
+    TL ''
+    if ($ch -eq '3') {
+        try { Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction Stop; TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Nettoyage auto désactivé.' + $R) }
+        catch { TL ($S.TPad + '  ' + $C.Er + '× Rien à supprimer (ou action refusée).' + $R) }
+        TL ''; Wait-Return; return
+    }
+    $clean = @'
+$ErrorActionPreference = 'SilentlyContinue'
+Get-ChildItem -Path $env:TEMP, "$env:SystemRoot\Temp" -Force -Recurse | Remove-Item -Recurse -Force
+Clear-RecycleBin -Force
+ipconfig /flushdns | Out-Null
+'@
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($clean))
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand ' + $enc)
+    if ($ch -eq '1') { $trigger = New-ScheduledTaskTrigger -Daily -At '12:00' }
+    else { $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '12:00' }
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    $ok = $false
+    try {
+        $principal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Highest
+        Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Settings $settings -Principal $principal -Force -ErrorAction Stop | Out-Null
+        $ok = $true
+    } catch {}
+    if ($ok) { TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Nettoyage auto activé !' + $R + $C.D + ' Il tournera tout seul vers midi.' + $R) }
+    else { TL ($S.TPad + '  ' + $C.Er + '× Impossible de créer la tâche planifiée.' + $R) }
+    TL ''
+    Wait-Return
+}
+
+# ------------------------------------------------------------------
+#  5. Doublons / gros fichiers / analyse disque
+# ------------------------------------------------------------------
+function Tool-BigFiles-List {
+    Task-Header 'LES PLUS GROS FICHIERS' -NoBar
+    $root = $env:USERPROFILE
+    TL ($S.TPad + '  ' + $C.D + 'Dossier analysé : ' + $C.W + $root + $R)
+    TL ''
+    $files = @(Run-Spin 'Recherche des plus gros fichiers' {
+        param($a)
+        $ErrorActionPreference = 'SilentlyContinue'
+        Get-ChildItem -LiteralPath $a -Recurse -File -Force | Sort-Object Length -Descending | Select-Object -First 15 | ForEach-Object { [pscustomobject]@{ P = $_.FullName; L = [double]$_.Length } }
+    } $root)
+    if ($files.Count -eq 0) { TL ($S.TPad + '  ' + $C.Wa + 'Rien trouvé.' + $R); TL ''; Wait-Return; return }
+    for ($i = 0; $i -lt $files.Count; $i++) {
+        $f = $files[$i]
+        TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + ('{0,2}' -f ($i + 1)) + $R + $C.D + ']  ' + $C.W + $C.Bold + ('{0,9}' -f (Fmt ($f.L / 1MB))) + $R + $C.D + '  ' + (Cut-Mid ([string]$f.P) ($S.TBW - 22)) + $R)
+    }
+    TL ''
+    $sel = Read-Line 'Numéro du fichier à gérer (Échap = retour)'
+    if ($null -eq $sel) { return }
+    $n = 0
+    if (-not [int]::TryParse($sel.Trim(), [ref]$n) -or $n -lt 1 -or $n -gt $files.Count) { return }
+    $f = $files[$n - 1]
+    TL ''
+    TL ($S.TPad + '  ' + $C.W + (Cut-Mid ([string]$f.P) ($S.TBW - 6)) + $R)
+    TL ($S.TPad + '  ' + $C.D + 'Taille : ' + $C.W + $C.Bold + (Fmt ($f.L / 1MB)) + $R)
+    TL ''
+    TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + 'O' + $R + $C.D + '] ouvrir le dossier     [' + $C.Er + $C.Bold + 'C' + $R + $C.D + '] corbeille     [Échap] retour' + $R)
+    while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+    $k = [Console]::ReadKey($true); $c = ([string]$k.KeyChar).ToLower()
+    if ($c -eq 'o') { try { Start-Process explorer.exe -ArgumentList ('/select,"' + $f.P + '"') } catch {} }
+    elseif ($c -eq 'c') {
+        TL ''
+        if (Ask-YN 'Envoyer ce fichier à la corbeille ?') {
+            if (To-Recycle $f.P) { TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Envoyé à la corbeille.' + $R) }
+            else { TL ($S.TPad + '  ' + $C.Er + '× Échec (fichier verrouillé ?).' + $R) }
+        }
+    }
+    TL ''
+    Wait-Return
+}
+function Tool-Dupes {
+    Task-Header 'FICHIERS EN DOUBLE' -NoBar
+    $root = $env:USERPROFILE
+    TL ($S.TPad + '  ' + $C.D + 'Dossier analysé : ' + $C.W + $root + $R)
+    TL ($S.TPad + '  ' + $C.D + '(fichiers de plus de 1 Mo · ça peut prendre un moment)' + $R)
+    TL ''
+    $groups = @(Run-Spin 'Recherche des doublons' {
+        param($a)
+        $ErrorActionPreference = 'SilentlyContinue'
+        $files = Get-ChildItem -LiteralPath $a -Recurse -File -Force | Where-Object { $_.Length -gt 1MB }
+        $out = New-Object System.Collections.Generic.List[object]
+        foreach ($sg in ($files | Group-Object Length | Where-Object { $_.Count -gt 1 })) {
+            foreach ($hg in ($sg.Group | Group-Object { (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA1).Hash } | Where-Object { $_.Count -gt 1 })) {
+                $g = @($hg.Group | Sort-Object FullName)
+                $out.Add([pscustomobject]@{ Files = @($g | ForEach-Object { $_.FullName }); Size = [double]$g[0].Length; Count = $g.Count })
+            }
+        }
+        $out | Sort-Object { - ($_.Size * ($_.Count - 1)) }
+    } $root)
+    if ($groups.Count -eq 0) { TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Aucun doublon trouvé.' + $R); TL ''; Wait-Return; return }
+    $reclaim = 0.0
+    foreach ($g in $groups) { $reclaim += $g.Size * ($g.Count - 1) }
+    TL ($S.TPad + '  ' + $T.A1 + $C.Bold + $groups.Count + $R + $C.W + ' groupe(s) de doublons · récupérable : ' + $C.Bold + (Fmt ($reclaim / 1MB)) + $R)
+    TL ''
+    foreach ($g in ($groups | Select-Object -First 8)) {
+        TL ($S.TPad + '  ' + $C.W + $C.Bold + ('x' + $g.Count) + $R + $C.D + '  ' + $C.W + (Fmt ($g.Size / 1MB)) + $R + $C.D + '  ' + (Cut-Mid ([string]$g.Files[0]) ($S.TBW - 24)) + $R)
+    }
+    if ($groups.Count -gt 8) { TL ($S.TPad + '  ' + $C.D + '... et ' + ($groups.Count - 8) + ' autres.' + $R) }
+    TL ''
+    if (Ask-YN 'Garder 1 exemplaire par groupe et envoyer les autres à la corbeille ?') {
+        TL ''
+        $row = $S.TL; $n = 0; $i = 0
+        foreach ($g in $groups) {
+            $i++
+            Put-At $row ($S.TPad + '  ' + $T.Fg[($i * 4) % 64] + $Spin[$i % 4] + $R + '  ' + $C.D + 'Nettoyage... ' + $i + '/' + $groups.Count + $R)
+            for ($j = 1; $j -lt $g.Files.Count; $j++) { if (To-Recycle $g.Files[$j]) { $n++ } }
+        }
+        Put-At $row $S.TPad
+        TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ ' + $n + ' doublon(s) envoyé(s) à la corbeille.' + $R)
+    }
+    TL ''
+    Wait-Return
+}
+function Tool-DiskMap {
+    Task-Header 'ANALYSE DU DISQUE' -NoBar
+    $drive = ($env:SystemDrive + '\')
+    TL ($S.TPad + '  ' + $C.D + 'Disque analysé : ' + $C.W + $drive + $R)
+    TL ($S.TPad + '  ' + $C.D + '(analyse de tout le disque · ça peut prendre une minute)' + $R)
+    TL ''
+    $dirs = @(Run-Spin 'Calcul de la taille des dossiers' {
+        param($a)
+        $ErrorActionPreference = 'SilentlyContinue'
+        Get-ChildItem -LiteralPath $a -Directory -Force | ForEach-Object {
+            $s = (Get-ChildItem -LiteralPath $_.FullName -Recurse -File -Force | Measure-Object -Property Length -Sum).Sum
+            [pscustomobject]@{ Name = $_.Name; Size = [double]$s }
+        }
+    } $drive)
+    $dirs = @($dirs | Where-Object { $_.Size -gt 0 } | Sort-Object Size -Descending | Select-Object -First 12)
+    if ($dirs.Count -eq 0) { TL ($S.TPad + '  ' + $C.Wa + 'Rien à afficher.' + $R); TL ''; Wait-Return; return }
+    $max = $dirs[0].Size
+    $bl = [Math]::Max(10, [Math]::Min(30, $S.TBW - 40))
+    foreach ($d in $dirs) {
+        $pct = 0; if ($max -gt 0) { $pct = $d.Size / $max * 100 }
+        TL ($S.TPad + '  ' + $C.W + (Cut ([string]$d.Name) 20).PadRight(21) + $R + (Bar $pct $bl) + '  ' + $C.W + $C.Bold + ('{0,9}' -f (Fmt ($d.Size / 1MB))) + $R)
+    }
+    TL ''
+    try {
+        $di = New-Object System.IO.DriveInfo ($env:SystemDrive)
+        TL ($S.TPad + '  ' + $C.D + 'Disque ' + $env:SystemDrive + ' : ' + $C.W + ('{0:0.0} Go libres sur {1:0.0} Go' -f ($di.AvailableFreeSpace / 1GB), ($di.TotalSize / 1GB)) + $R)
+    } catch {}
+    TL ''
+    Wait-Return
+}
+function Tool-BigFiles {
+    while ($true) {
+        Task-Header 'ESPACE DISQUE' -NoBar
+        TL ($S.TPad + '  ' + $C.W + 'Trouve ce qui bouffe ta place (souvent payant chez les autres).' + $R)
+        TL ''
+        $k1 = { param($k, $n, $d) TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + $k + $R + $C.D + ']  ' + $C.W + $C.Bold + $n.PadRight(22) + $R + $C.D + $d + $R) }
+        & $k1 '1' 'Gros fichiers' 'les plus gros fichiers de ton profil'
+        & $k1 '2' 'Fichiers en double' 'les doublons qui prennent de la place'
+        & $k1 '3' 'Analyse du disque' 'quel dossier prend le plus de place'
+        & $k1 '0' 'Retour' ''
+        TL ''
+        while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+        $ch = ''
+        while ($ch -notin @('1', '2', '3', '0')) { $k = [Console]::ReadKey($true); $ch = [string]$k.KeyChar; if ([string]$k.Key -eq 'Escape') { $ch = '0' } }
+        switch ($ch) {
+            '1' { Tool-BigFiles-List }
+            '2' { Tool-Dupes }
+            '3' { Tool-DiskMap }
+            '0' { return }
+        }
+    }
+}
+
+# ------------------------------------------------------------------
+#  La 2e page de menu qui regroupe les 5 outils bonus
+# ------------------------------------------------------------------
+function Show-Tools {
+    while ($true) {
+        Task-Header 'PLUS D''OUTILS' -NoBar
+        TL ($S.TPad + '  ' + $C.W + 'Des outils bonus — souvent payants ailleurs, gratuits ici.' + $R)
+        TL ''
+        $k1 = { param($k, $n, $d) TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + $k + $R + $C.D + ']  ' + $C.W + $C.Bold + $n.PadRight(26) + $R + $C.D + $d + $R) }
+        & $k1 '1' 'Tout mettre à jour' 'met à jour tous tes logiciels (winget)'
+        & $k1 '2' 'Supprimer les bloatwares' 'vire les applis préinstallées inutiles'
+        & $k1 '3' 'Désinstaller un programme' 'désinstalle + nettoie les restes'
+        & $k1 '4' 'Nettoyage automatique' 'programme un nettoyage régulier'
+        & $k1 '5' 'Doublons / gros fichiers' 'trouve ce qui prend de la place'
+        & $k1 '0' 'Retour' ''
+        TL ''
+        while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+        $ch = ''
+        while ($ch -notin @('1', '2', '3', '4', '5', '0')) { $k = [Console]::ReadKey($true); $ch = [string]$k.KeyChar; if ([string]$k.Key -eq 'Escape') { $ch = '0' } }
+        switch ($ch) {
+            '1' { Tool-Update-Apps }
+            '2' { Tool-Debloat }
+            '3' { Tool-Uninstall }
+            '4' { Tool-AutoClean }
+            '5' { Tool-BigFiles }
+            '0' { return }
+        }
+    }
+}
+
 # ===== boucle principale =====
 # le coeur du truc : on affiche le menu, on attend un choix, on lance
 # le bon truc, et on recommence. voila cest tout en vrai lol
@@ -2479,6 +2939,7 @@ while ($true) {
         'T' { Show-Themes }
         'R' { Do-Task 'ANNULER LES OPTIMISATIONS' $StUndo -Reboot }
         'M' { Show-Update }
+        '+' { Show-Tools }
         '0' { Quit }
     }
 }

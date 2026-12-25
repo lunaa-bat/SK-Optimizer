@@ -51,6 +51,12 @@ Tout tient dans **un seul fichier `.bat`** : pas d'install chelou, tu le lances 
 - **Réparation Windows** (DISM + SFC), disque, confidentialité, et d'autres trucs.
 - **10 thèmes** avec fond animé (ma partie préférée jvais pas mentir).
 - **Vérif des mises à jour** — au lancement il regarde si une version plus récente existe sur GitHub (ou touche **[M]** pour vérifier à la main). Il ne se remplace pas tout seul, il te file juste le lien.
+- **Plus d'outils** (touche **[+]**) — des trucs souvent payants ailleurs, gratuits ici :
+  - **Tout mettre à jour** tes logiciels d'un coup (via winget)
+  - **Supprimer les bloatwares** (applis préinstallées inutiles)
+  - **Désinstaller** un programme **+ nettoyer les dossiers** qu'il laisse
+  - **Nettoyage automatique** planifié (tous les jours / semaines)
+  - **Doublons, gros fichiers et analyse du disque** pour récupérer de la place
 
 ## Comment l'utiliser
 
