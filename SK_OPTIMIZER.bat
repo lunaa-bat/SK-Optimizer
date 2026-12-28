@@ -42,7 +42,7 @@ try { $Host.UI.RawUI.WindowTitle = 'SK OPTIMIZER' } catch {}
 try { [Console]::TreatControlCAsInput = $true } catch {}
 
 # version du programme + ou aller verifier les maj (voir Show-Update plus bas)
-$SKVersion = '1.1.0'
+$SKVersion = '1.2.0'
 $SKRepo    = 'lunaa-bat/SK-Optimizer'
 $SKUpdate  = $null
 
@@ -2883,6 +2883,193 @@ function Tool-BigFiles {
 # ------------------------------------------------------------------
 #  La 2e page de menu qui regroupe les 5 outils bonus
 # ------------------------------------------------------------------
+# ------------------------------------------------------------------
+#  6. Optimisation carte graphique (NVIDIA / AMD)
+#  detection auto + pack max perf par marque, tout reversible
+# ------------------------------------------------------------------
+function GTick([bool]$ok, [string]$txt) {
+    if ($ok) { TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ ' + $R + $C.W + $txt + $R) }
+    else { TL ($S.TPad + '  ' + $C.Wa + '· ' + $R + $C.D + $txt + ' (ignoré)' + $R) }
+}
+# reglages communs aux deux marques : HAGS, anti-crash, mode jeu, plan d'alim perfs max
+function Apply-GpuShared {
+    $gd = 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+    try { Reg $gd 'HwSchMode' 2; Reg $gd 'TdrDelay' 10; GTick $true 'Planification GPU accélérée (HAGS) + anti-crash pilote' }
+    catch { GTick $false 'HAGS + anti-crash pilote' }
+    try { Reg 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' 1; Reg 'HKCU:\Software\Microsoft\GameBar' 'AllowAutoGameMode' 1 } catch {}
+    $pok = $false
+    try {
+        $ult = 'e9a42b02-d5df-448d-aa00-03f14749eb61'
+        powercfg -duplicatescheme $ult 2>$null | Out-Null
+        powercfg -setactive $ult 2>$null
+        if ($LASTEXITCODE -ne 0) { powercfg -setactive '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c' 2>$null }
+        $pok = $true
+    } catch {}
+    GTick $pok 'Plan d''alimentation « performances maximales »'
+}
+function Apply-GpuNvidia($info) {
+    Task-Header 'ESPACE NVIDIA' -NoBar
+    TL ($S.TPad + '  ' + (Grad 'N V I D I A' 0 3) + $C.W + $C.Bold + '   réglages max performances' + $R)
+    TL ''
+    TL ($S.TPad + '  ' + $C.D + 'Ce qui va être appliqué (réversible) :' + $R)
+    $li = { param($t) TL ($S.TPad + '  ' + $T.A1 + '•  ' + $R + $C.W + $t + $R) }
+    & $li 'Planification GPU accélérée (HAGS) + anti-crash pilote'
+    & $li 'Plan d''alimentation « performances maximales »'
+    & $li 'Performances GPU forcées au max (PowerMizer)'
+    & $li 'Télémétrie NVIDIA coupée (tâches de fond + service)'
+    & $li 'Cache de shaders nettoyé (se reconstruit tout seul)'
+    TL ''
+    if (-not (Ask-YN 'On applique le pack NVIDIA ?')) { return }
+    TL ''
+    Apply-GpuShared
+    $ok = $false
+    foreach ($k in @($info.NvKeys)) {
+        try { Reg $k 'PowerMizerEnable' 1; Reg $k 'PowerMizerLevel' 1; Reg $k 'PowerMizerLevelAC' 1; Reg $k 'PerfLevelSrc' 8738; $ok = $true } catch {}
+    }
+    GTick $ok 'Performances GPU forcées au maximum'
+    $t = 0
+    try {
+        foreach ($tk in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match 'NvTm|NvDriverUpdateCheck|NvProfileUpdater' })) {
+            try { Disable-ScheduledTask -TaskName $tk.TaskName -TaskPath $tk.TaskPath -ErrorAction Stop | Out-Null; $t++ } catch {}
+        }
+    } catch {}
+    try { Stop-Service 'NvTelemetryContainer' -Force -ErrorAction SilentlyContinue; Set-Service 'NvTelemetryContainer' -StartupType Disabled -ErrorAction Stop; $t++ } catch {}
+    GTick ($t -gt 0) 'Télémétrie NVIDIA coupée'
+    Wipe "$env:LOCALAPPDATA\NVIDIA\DXCache"; Wipe "$env:LOCALAPPDATA\NVIDIA\GLCache"
+    Wipe "$env:LOCALAPPDATA\D3DSCache"; Wipe "$env:ProgramData\NVIDIA Corporation\NV_Cache"
+    GTick $true 'Cache de shaders nettoyé'
+    TL ''
+    TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Pack NVIDIA appliqué.' + $R + $C.D + '  Un redémarrage finalise tout.' + $R)
+    TL ''
+    Wait-Return -Reboot
+}
+function Apply-GpuAmd($info) {
+    Task-Header 'ESPACE AMD' -NoBar
+    TL ($S.TPad + '  ' + (Grad 'A M D' 0 3) + $C.W + $C.Bold + '   réglages max performances' + $R)
+    TL ''
+    TL ($S.TPad + '  ' + $C.D + 'Ce qui va être appliqué (réversible) :' + $R)
+    $li = { param($t) TL ($S.TPad + '  ' + $T.A1 + '•  ' + $R + $C.W + $t + $R) }
+    & $li 'Planification GPU accélérée (HAGS) + anti-crash pilote'
+    & $li 'Plan d''alimentation « performances maximales »'
+    & $li 'ULPS (Ultra Low Power State) coupé → moins de micro-saccades'
+    & $li 'Cache de shaders nettoyé (se reconstruit tout seul)'
+    TL ''
+    if (-not (Ask-YN 'On applique le pack AMD ?')) { return }
+    TL ''
+    Apply-GpuShared
+    $ok = $false
+    foreach ($k in @($info.AmdKeys)) {
+        try {
+            Reg $k 'EnableUlps' 0
+            if (Get-ItemProperty -LiteralPath $k -Name 'EnableUlps_NA' -ErrorAction SilentlyContinue) { Reg $k 'EnableUlps_NA' 0 }
+            $ok = $true
+        } catch {}
+    }
+    GTick $ok 'ULPS coupé (moins de micro-saccades)'
+    Wipe "$env:LOCALAPPDATA\AMD\DxCache"; Wipe "$env:LOCALAPPDATA\AMD\GLCache"; Wipe "$env:LOCALAPPDATA\D3DSCache"
+    GTick $true 'Cache de shaders nettoyé'
+    TL ''
+    TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Pack AMD appliqué.' + $R + $C.D + '  Un redémarrage finalise tout.' + $R)
+    TL ''
+    Wait-Return -Reboot
+}
+function Wrong-Gpu([string]$want, $info) {
+    Task-Header ('ESPACE ' + $want) -NoBar
+    TL ''
+    TL ($S.TPad + '  ' + $C.Er + $C.Bold + '×  Tu es au mauvais endroit !' + $R)
+    TL ''
+    $other = ''
+    if ($want -eq 'NVIDIA' -and $info.HasAmd) { $other = 'AMD' }
+    if ($want -eq 'AMD' -and $info.HasNv) { $other = 'NVIDIA' }
+    if ($other) {
+        TL ($S.TPad + '  ' + $C.W + 'Tes composants sont chez ' + $C.Bold + $other + $R + $C.W + ', pas chez ' + $want + '.' + $R)
+        TL ($S.TPad + '  ' + $C.D + 'Reviens au menu et choisis l''espace ' + $other + '.' + $R)
+    } else {
+        TL ($S.TPad + '  ' + $C.W + 'Je ne détecte pas de carte ' + $want + ' sur ce PC.' + $R)
+        TL ($S.TPad + '  ' + $C.D + '(Tu as peut-être une carte Intel, non gérée ici.)' + $R)
+    }
+    TL ''
+    Wait-Return
+}
+function Restore-Gpu($info) {
+    Task-Header 'GPU — REMETTRE PAR DÉFAUT' -NoBar
+    TL ($S.TPad + '  ' + $C.W + 'Annule les réglages GPU et remet Windows par défaut.' + $R)
+    TL ''
+    if (-not (Ask-YN 'On remet tout par défaut ?')) { return }
+    TL ''
+    $gd = 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+    try { Reg $gd 'HwSchMode' 1; UnReg $gd 'TdrDelay' } catch {}
+    GTick $true 'HAGS / anti-crash remis par défaut'
+    try { powercfg -setactive '381b4222-f694-41f0-9685-ff5bb260df2e' 2>$null } catch {}
+    GTick $true 'Plan d''alimentation : Équilibré'
+    foreach ($k in @($info.NvKeys)) { UnReg $k 'PowerMizerEnable'; UnReg $k 'PowerMizerLevel'; UnReg $k 'PowerMizerLevelAC'; UnReg $k 'PerfLevelSrc' }
+    foreach ($k in @($info.AmdKeys)) { try { Reg $k 'EnableUlps' 1 } catch {} }
+    GTick $true 'Réglages pilote GPU annulés'
+    try {
+        foreach ($tk in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match 'NvTm|NvDriverUpdateCheck|NvProfileUpdater' })) {
+            try { Enable-ScheduledTask -TaskName $tk.TaskName -TaskPath $tk.TaskPath -ErrorAction Stop | Out-Null } catch {}
+        }
+    } catch {}
+    try { Set-Service 'NvTelemetryContainer' -StartupType Automatic -ErrorAction SilentlyContinue } catch {}
+    GTick $true 'Télémétrie NVIDIA réactivée'
+    TL ''
+    TL ($S.TPad + '  ' + $C.Ok + $C.Bold + '√ Réglages GPU remis par défaut.' + $R)
+    TL ''
+    Wait-Return -Reboot
+}
+function Tool-GPU {
+    $det = {
+        $base = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+        $nv = @(); $amd = @(); $names = @()
+        foreach ($s in @(Get-ChildItem -LiteralPath $base -ErrorAction SilentlyContinue)) {
+            if ($s.PSChildName -notmatch '^\d{4}$') { continue }
+            $pr = Get-ItemProperty -LiteralPath $s.PSPath -ErrorAction SilentlyContinue
+            $hay = [string]$pr.DriverDesc + ' ' + [string]$pr.ProviderName
+            if ($hay -match 'NVIDIA') { $nv += $s.PSPath; if ($pr.DriverDesc) { $names += [string]$pr.DriverDesc } }
+            elseif ($hay -match 'AMD|Radeon|Advanced Micro Devices|ATI') { $amd += $s.PSPath; if ($pr.DriverDesc) { $names += [string]$pr.DriverDesc } }
+        }
+        $ctrl = @(); try { $ctrl = @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.Name }) } catch {}
+        $all = ($ctrl -join ' ') + ' ' + ($names -join ' ')
+        [pscustomobject]@{
+            NvKeys  = $nv
+            AmdKeys = $amd
+            HasNv   = ($nv.Count -gt 0) -or ($all -match 'NVIDIA')
+            HasAmd  = ($amd.Count -gt 0) -or ($all -match 'AMD|Radeon')
+            Names   = @(($names + $ctrl) | Where-Object { $_ } | Select-Object -Unique)
+        }
+    }
+    while ($true) {
+        Task-Header 'OPTIMISATION CARTE GRAPHIQUE' -NoBar
+        TL ($S.TPad + '  ' + $C.W + 'Réglages max perf pour ta carte — NVIDIA d''un côté, AMD de l''autre.' + $R)
+        TL ($S.TPad + '  ' + $C.D + 'Tout est réversible, et la sécurité thermique n''est jamais touchée.' + $R)
+        TL ''
+        $info = @(Run-Spin 'Détection de la carte graphique...' $det)[0]
+        if (-not $info) { $info = [pscustomobject]@{ NvKeys = @(); AmdKeys = @(); HasNv = $false; HasAmd = $false; Names = @() } }
+        $dn = (@($info.Names) | Select-Object -First 2) -join ', '
+        if (-not $dn) { $dn = 'carte inconnue' }
+        TL ($S.TPad + '  ' + $C.D + 'Détecté : ' + $C.W + (Cut $dn ($S.TBW - 14)) + $R)
+        TL ''
+        $mk = { param($on) if ($on) { $C.Ok + $C.Bold + '●' + $R } else { $C.D + '○' + $R } }
+        if ($info.HasNv) { $dNv = (& $mk $true) + $C.D + ' ta carte — optimiser' } else { $dNv = (& $mk $false) + $C.D + ' aucune carte NVIDIA' }
+        if ($info.HasAmd) { $dAmd = (& $mk $true) + $C.D + ' ta carte — optimiser' } else { $dAmd = (& $mk $false) + $C.D + ' aucune carte AMD' }
+        $k1 = { param($k, $n, $d) TL ($S.TPad + '  ' + $C.D + '[' + $T.A1 + $C.Bold + $k + $R + $C.D + ']  ' + $C.W + $C.Bold + $n.PadRight(22) + $R + $d + $R) }
+        & $k1 '1' 'Espace NVIDIA' $dNv
+        & $k1 '2' 'Espace AMD' $dAmd
+        & $k1 '3' 'Remettre par défaut' ($C.D + 'annule les réglages GPU')
+        & $k1 '0' 'Retour' ''
+        TL ''
+        while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
+        $ch = ''
+        while ($ch -notin @('1', '2', '3', '0')) { $k = [Console]::ReadKey($true); $ch = [string]$k.KeyChar; if ([string]$k.Key -eq 'Escape') { $ch = '0' } }
+        switch ($ch) {
+            '1' { if ($info.HasNv) { Apply-GpuNvidia $info } else { Wrong-Gpu 'NVIDIA' $info } }
+            '2' { if ($info.HasAmd) { Apply-GpuAmd $info } else { Wrong-Gpu 'AMD' $info } }
+            '3' { Restore-Gpu $info }
+            '0' { return }
+        }
+    }
+}
+
 function Show-Tools {
     while ($true) {
         Task-Header 'PLUS D''OUTILS' -NoBar
@@ -2894,17 +3081,19 @@ function Show-Tools {
         & $k1 '3' 'Désinstaller un programme' 'désinstalle + nettoie les restes'
         & $k1 '4' 'Nettoyage automatique' 'programme un nettoyage régulier'
         & $k1 '5' 'Doublons / gros fichiers' 'trouve ce qui prend de la place'
+        & $k1 '6' 'Optimisation GPU' 'réglages max pour NVIDIA / AMD'
         & $k1 '0' 'Retour' ''
         TL ''
         while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) }
         $ch = ''
-        while ($ch -notin @('1', '2', '3', '4', '5', '0')) { $k = [Console]::ReadKey($true); $ch = [string]$k.KeyChar; if ([string]$k.Key -eq 'Escape') { $ch = '0' } }
+        while ($ch -notin @('1', '2', '3', '4', '5', '6', '0')) { $k = [Console]::ReadKey($true); $ch = [string]$k.KeyChar; if ([string]$k.Key -eq 'Escape') { $ch = '0' } }
         switch ($ch) {
             '1' { Tool-Update-Apps }
             '2' { Tool-Debloat }
             '3' { Tool-Uninstall }
             '4' { Tool-AutoClean }
             '5' { Tool-BigFiles }
+            '6' { Tool-GPU }
             '0' { return }
         }
     }

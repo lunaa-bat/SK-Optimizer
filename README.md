@@ -57,6 +57,9 @@ Tout tient dans **un seul fichier `.bat`** : pas d'install chelou, tu le lances 
   - **Désinstaller** un programme **+ nettoyer les dossiers** qu'il laisse
   - **Nettoyage automatique** planifié (tous les jours / semaines)
   - **Doublons, gros fichiers et analyse du disque** pour récupérer de la place
+  - **Optimisation carte graphique (NVIDIA / AMD)** — détecte ta carte, puis applique le
+    pack max perf adapté (NVIDIA ou AMD). Tout est réversible, et la sécurité thermique
+    n'est jamais touchée.
 
 ## Comment l'utiliser
 
